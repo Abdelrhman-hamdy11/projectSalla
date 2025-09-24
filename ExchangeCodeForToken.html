@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>تم تسجيل الدخول - Salla</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 40px; background: #f7f7f7; text-align: center; }
+    .box { max-width: 600px; margin: auto; background: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    .success { color: green; font-size: 20px; margin-bottom: 20px; }
+    .error { color: red; font-size: 18px; margin-bottom: 20px; }
+    button { padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 5px; border: none; background-color: #28a745; color: white; }
+    button:disabled { background-color: #6c757d; cursor: not-allowed; }
+    pre { text-align: left; background: #eee; padding: 15px; border-radius: 5px; white-space: pre-wrap; word-wrap: break-word; font-family: monospace; direction: ltr; }
+    .debug { background: #f8f9fa; border: 1px solid #dee2e6; padding: 10px; margin: 10px 0; border-radius: 5px; font-size: 12px; text-align: left; direction: ltr; max-height: 300px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>🔗 ربط سلة</h1>
+    <div id="result">⏳ جاري معالجة تسجيل الدخول...</div>
+    <div id="debug-info" class="debug" style="display: none;"></div>
+    <div id="actions" style="margin-top:20px;"></div>
+  </div>
+
+<script>
+const API_BASE_URL = "https://sala.runasp.net/api"; 
+
+let savedData = null;
+
+function addDebugInfo(message) {
+    const debugDiv = document.getElementById("debug-info");
+    debugDiv.style.display = "block";
+    debugDiv.innerHTML += `<div>${new Date().toLocaleTimeString()}: ${message}</div>`;
+    console.log(`[DEBUG] ${message}`);
+}
+
+async function handleSallaCallback() {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+
+    addDebugInfo(`Starting callback with code: ${code ? 'present' : 'missing'}, state: ${state ? 'present' : 'missing'}`);
+
+    if (!code || !state) {
+        document.getElementById("result").innerHTML = `<p class="error">❌ لا يوجد كود OAuth في الرابط.</p>`;
+        return;
+    }
+
+    try {
+        addDebugInfo("Exchanging code for token...");
+        const resp = await fetch(`${API_BASE_URL}/SallaAuth/ExchangeCodeForToken`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code })
+        });
+
+        const text = await resp.text();
+        addDebugInfo(`Token exchange response status: ${resp.status}`);
+        
+        if (!resp.ok) {
+            throw new Error(`فشل الاستدعاء: ${resp.status} - ${text}`);
+        }
+
+        const data = JSON.parse(text);
+        addDebugInfo(`Token data received: ${JSON.stringify(data, null, 2)}`);
+
+        if (data.accessToken) {
+            localStorage.setItem("salla_access_token", data.accessToken);
+            localStorage.setItem("salla_refresh_token", data.refreshToken ?? "");
+            localStorage.setItem("salla_user_info", JSON.stringify(data.user ?? {}));
+            
+            addDebugInfo(`Token saved to localStorage successfully`);
+            
+            savedData = {
+                accessToken: data.accessToken,
+                refreshToken: data.refreshToken ?? '',
+                expiry: new Date().toISOString(),
+                userData: data.user ?? {}
+            };
+
+            document.getElementById("result").innerHTML = `<p class="success">✅ تم تسجيل الدخول بنجاح!</p>`;
+            document.getElementById("actions").innerHTML = `<button id="proceedBtn">متابعة إلى الداشبورد</button>`;
+
+            document.getElementById("proceedBtn").addEventListener("click", async () => {
+                document.getElementById("proceedBtn").disabled = true;
+                document.getElementById("proceedBtn").innerText = "⏳ جاري الحصول على الإيميل وحفظ البيانات...";
+                
+                let email = null;
+                
+                // المحاولة الأولى: من user info المرجع من التوكن
+                if (savedData.userData && savedData.userData.email) {
+                    email = savedData.userData.email;
+                    addDebugInfo(`Email found in user data: ${email}`);
+                }
+                
+                // المحاولة الثانية: من Salla API
+                if (!email) {
+                    try {
+                        addDebugInfo("Attempting to fetch email from Salla API...");
+                        email = await saveAdminEmail(savedData.accessToken);
+                    } catch (emailError) {
+                        addDebugInfo(`Email fetch failed: ${emailError.message}`);
+                    }
+                }
+                
+                // المحاولة الثالثة: من localStorage المحفوظ مسبقاً
+                if (!email) {
+                    const userInfo = JSON.parse(localStorage.getItem("salla_user_info") || "{}");
+                    if (userInfo.email) {
+                        email = userInfo.email;
+                        addDebugInfo(`Email found in stored user info: ${email}`);
+                    }
+                }
+                
+                // إذا لم نجد إيميل، استخدم قيمة افتراضية مؤقتة
+                if (!email) {
+                    email = `admin_${Date.now()}@temp.com`;
+                    addDebugInfo(`Using temporary email: ${email}`);
+                }
+                
+                // حفظ الإيميل النهائي
+                localStorage.setItem("sala_admin_email", email);
+                addDebugInfo(`Final email saved: ${email}`);
+                
+                // حفظ البيانات في قاعدة البيانات
+                await saveTokensToBackend(email, savedData.accessToken, savedData.refreshToken, savedData.expiry);
+                window.location.href = "dashboard.html";
+            });
+
+        } else {
+            throw new Error("الرد لم يحتوي على accessToken: " + text);
+        }
+    } catch (err) {
+        addDebugInfo(`Error in handleSallaCallback: ${err.message}`);
+        document.getElementById("result").innerHTML = `<p class="error">❌ خطأ: ${err.message}</p>`;
+    } finally {
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+}
+
+async function saveAdminEmail(token) {
+    try {
+        addDebugInfo(`Fetching admin email with token: ${token.substring(0, 20)}...`);
+        
+        // جرب عدة endpoints محتملة
+        const endpoints = [
+            'https://accounts.salla.sa/oauth2/user/info',
+            'https://accounts.salla.sa/oauth2/user',
+            'https://api.salla.dev/admin/v2/oauth2/user/info'
+        ];
+        
+        for (const endpoint of endpoints) {
+            try {
+                addDebugInfo(`Trying endpoint: ${endpoint}`);
+                
+                const resp = await fetch(endpoint, {
+                    method: 'GET',
+                    headers: { 
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                addDebugInfo(`Response status: ${resp.status}`);
+                
+                if (!resp.ok) {
+                    addDebugInfo(`Failed with status ${resp.status}: ${await resp.text()}`);
+                    continue;
+                }
+                
+                const data = await resp.json();
+                addDebugInfo(`Response data: ${JSON.stringify(data, null, 2)}`);
+
+                // جرب استخراج الإيميل من مواقع مختلفة في الرد
+                let email = null;
+                
+                if (data.success && data.data && data.data.email) {
+                    email = data.data.email;
+                } else if (data.email) {
+                    email = data.email;
+                } else if (data.user && data.user.email) {
+                    email = data.user.email;
+                } else if (data.data && data.data.user && data.data.user.email) {
+                    email = data.data.user.email;
+                }
+                
+                if (email) {
+                    localStorage.setItem("sala_admin_email", email);
+                    addDebugInfo(`Admin email saved successfully: ${email}`);
+                    return email;
+                }
+                
+            } catch (endpointError) {
+                addDebugInfo(`Endpoint ${endpoint} failed: ${endpointError.message}`);
+                continue;
+            }
+        }
+        
+        throw new Error("No valid email found from any endpoint");
+        
+    } catch (err) {
+        addDebugInfo(`Error in saveAdminEmail: ${err.message}`);
+        throw err;
+    }
+}
+
+async function saveTokensToBackend(email, accessToken, refreshToken, expiry) {
+    const payload = { email, accessToken, refreshToken, tokenExpiry: expiry };
+    addDebugInfo(`Sending payload to backend: ${JSON.stringify(payload, null, 2)}`);
+    
+    try {
+        const resp = await fetch(`${API_BASE_URL}/Account/ConnectWithSalla`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        const data = await resp.json();
+        addDebugInfo(`Backend response: ${JSON.stringify(data, null, 2)}`);
+        
+        if (resp.ok) {
+            addDebugInfo("Tokens saved successfully to backend");
+        } else {
+            addDebugInfo(`Backend save failed: ${JSON.stringify(data)}`);
+        }
+    } catch (err) {
+        addDebugInfo(`Backend connection error: ${err.message}`);
+    }
+}
+
+window.addEventListener("load", handleSallaCallback);
+
+</script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <title>لوحة التحكم - ملخص الأداء</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: #f8fafc;
+            direction: rtl;
+            padding: 1rem;
+        }
+        .card {
+            background: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+            padding: 1rem;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        .card h2 {
+            font-weight: 700;
+            font-size: 1.25rem;
+            margin-bottom: 0.5rem;
+        }
+        .metric {
+            font-size: 2rem;
+            color: #2563eb;
+            font-weight: 700;
+        }
+        canvas {
+            max-width: 100%;
+            height: 300px;
+        }
+    </style>
+</head>
+<body>
+    <h1 class="text-2xl font-bold mb-6">ملخص الأداء</h1>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div class="card">
+            <h2>إجمالي المبيعات</h2>
+            <div id="totalSales" class="metric">جاري التحميل...</div>
+        </div>
+        <div class="card">
+            <h2>إجمالي الطلبات</h2>
+            <div id="totalOrders" class="metric">جاري التحميل...</div>
+        </div>
+        <div class="card">
+            <h2>نمو الطلبات الشهري</h2>
+            <canvas id="monthlyOrdersChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>مؤشرات النمو الرئيسية</h2>
+        <ul id="keyGrowthMetrics" class="text-lg list-disc list-inside">
+            <li>جاري التحميل...</li>
+        </ul>
+    </div>
+
+    <script>
+        const salaToken = localStorage.getItem("salla_access_token");
+        if (!salaToken) {
+            document.body.innerHTML = '<p class="text-center text-red-500 p-10">خطأ: لم يتم العثور على توكن سلة. يرجى تسجيل الدخول مرة أخرى.</p>';
+        } else {
+            const token = "Bearer " + salaToken;
+
+            async function fetchAll(endpoint) {
+                let page = 1, all = [], hasMore = true;
+                while (hasMore) {
+                    const url = `${endpoint}?page=${page}&per_page=50`;
+                    const res = await fetch(url, { headers: { Authorization: token, Accept: "application/json" } });
+                    if (res.status === 401) throw new Error("Unauthorized");
+                    const data = await res.json();
+                    if (data?.data?.length) {
+                        all = all.concat(data.data);
+                        page++;
+                        hasMore = data.pagination && page <= data.pagination.totalPages;
+                    } else {
+                        hasMore = false;
+                    }
+                }
+                return all;
+            }
+
+            function formatCurrency(amount) {
+                return amount.toLocaleString('ar-EG', { style: 'currency', currency: 'SAR' });
+            }
+
+            async function loadDashboardData() {
+                try {
+                    const [orders, sales] = await Promise.all([
+                        fetchAll("https://api.salla.dev/admin/v2/orders"),
+                        fetchAll("https://api.salla.dev/admin/v2/sales")
+                    ]);
+
+                    // Total orders
+                    const totalOrders = orders.length;
+                    document.getElementById("totalOrders").textContent = totalOrders.toLocaleString('ar-EG');
+
+                    // Total sales amount
+                    const totalSalesAmount = sales.reduce((sum, sale) => sum + (sale.total || 0), 0);
+                    document.getElementById("totalSales").textContent = formatCurrency(totalSalesAmount);
+
+                    // Monthly orders trend
+                    const monthlyCounts = {};
+                    orders.forEach(order => {
+                        const dateStr = order.date?.date?.split(" ")[0];
+                        if (!dateStr) return;
+                        const month = dateStr.slice(0, 7); // YYYY-MM
+                        monthlyCounts[month] = (monthlyCounts[month] || 0) + 1;
+                    });
+
+                    const sortedMonths = Object.keys(monthlyCounts).sort();
+                    const monthlyData = sortedMonths.map(m => monthlyCounts[m]);
+
+                    const ctx = document.getElementById('monthlyOrdersChart').getContext('2d');
+                    new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: sortedMonths,
+                            datasets: [{
+                                label: 'عدد الطلبات',
+                                data: monthlyData,
+                                borderColor: '#2563eb',
+                                backgroundColor: 'rgba(37, 99, 235, 0.2)',
+                                fill: true,
+                                tension: 0.3,
+                                pointRadius: 4,
+                                pointHoverRadius: 6,
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: {
+                                        callback: function(value) {
+                                            return value.toLocaleString('ar-EG');
+                                        }
+                                    }
+                                },
+                                x: {
+                                    ticks: {
+                                        callback: function(value, index, ticks) {
+                                            // Format YYYY-MM to Arabic month-year
+                                            const monthYear = this.getLabelForValue(value);
+                                            const [year, month] = monthYear.split("-");
+                                            const arabicMonths = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+                                            return arabicMonths[parseInt(month) - 1] + " " + year;
+                                        }
+                                    }
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    labels: {
+                                        font: {
+                                            family: 'Tajawal, sans-serif'
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+
+                    // Key growth metrics (example)
+                    const growthMetrics = [
+                        "نسبة نمو الطلبات الشهرية: " + ((monthlyData.length > 1) ? (((monthlyData[monthlyData.length - 1] - monthlyData[monthlyData.length - 2]) / monthlyData[monthlyData.length - 2]) * 100).toFixed(2) + "%" : "غير متوفر"),
+                        "متوسط قيمة الطلب: " + formatCurrency(totalSalesAmount / totalOrders),
+                        "أعلى يوم مبيعات: " + "سيتم تحديثه لاحقاً"
+                    ];
+                    const ul = document.getElementById("keyGrowthMetrics");
+                    ul.innerHTML = "";
+                    growthMetrics.forEach(metric => {
+                        const li = document.createElement("li");
+                        li.textContent = metric;
+                        ul.appendChild(li);
+                    });
+
+                } catch (error) {
+                    console.error("Error loading dashboard data:", error);
+                    document.body.innerHTML = '<p class="text-center text-red-500 p-10">حدث خطأ أثناء تحميل البيانات. يرجى المحاولة لاحقاً.</p>';
+                }
+            }
+
+            loadDashboardData();
+        }
+    </script>
+</body>
+</html>

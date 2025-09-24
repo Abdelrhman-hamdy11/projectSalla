@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إضافة مستخدم جديد</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { 
+            font-family: 'Tajawal', sans-serif; 
+        }
+    </style>
+</head>
+    <meta charset="UTF-8" />
+    <title>إعدادات الطلبات المتأخرة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="main.js"></script>
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: #1f2937;
+            direction: rtl;
+            padding: 2rem;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: #1f2937;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        table {
+            width: 100%;
+            margin-bottom: 1.5rem;
+        }
+        th, td {
+            padding: 0.75rem;
+            text-align: right;
+        }
+        input[type="number"] {
+            width: 100px;
+            padding: 0.5rem;
+            border: 1px solid #1f2937;
+            border-radius: 0.25rem;
+        }
+        .checkbox-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2 class="text-2xl font-bold mb-6 text-white">⚙️ إعدادات الطلبات المتأخرة</h2>
+        
+        <!-- إعدادات مدد التأخير -->
+        <div class="mb-8 p-4 bg-gray-800 rounded-lg">
+            <h3 class="text-xl font-semibold mb-4 text-white">إعدادات مدد التأخير</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-white">الحالة</th>
+                        <th class="text-white">المدة (أيام)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="text-white">تم التنفيذ</td>
+                        <td><input class="text-black bg-gray-100" type="number" id="delayTemTanfeez" min="0" /></td>
+                    </tr>
+                    <tr>
+                        <td class="text-white">جاري التوصيل</td>
+                        <td><input class="text-black bg-gray-100" type="number" id="delayJariTawseel" min="0" /></td>
+                    </tr>
+                </tbody>
+            </table>
+            <button id="saveDelaySettingsBtn" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg mt-4 w-full transition-colors">
+                💾 حفظ إعدادات مدد التأخير
+            </button>
+            <div id="delaySettingsMessage" class="mt-2 p-2 rounded-lg text-center hidden"></div>
+        </div>
+
+        <!-- التشغيل التلقائي للتقارير -->
+        <div class="mt-8 p-4 bg-gray-800 rounded-lg mb-8">
+            <h3 class="text-xl font-semibold mb-4 text-white">التشغيل التلقائي للتقارير</h3>
+            <p class="text-gray-400 mb-4">قم بإدخال البريد الإلكتروني لاستلام التقارير تلقائياً</p>
+            
+            <div class="flex items-center gap-4 mb-4">
+                <div class="flex-1">
+                    <input type="email" id="autoEmailReport" 
+                        class="w-full p-2 rounded-lg border border-gray-600 bg-gray-700 text-white" 
+                        placeholder="أدخل البريد الإلكتروني" 
+                        dir="ltr" />
+                </div>
+                <label class="flex items-center cursor-pointer">
+                    <input type="checkbox" id="enableAutoReport" class="form-checkbox ml-2" />
+                    <span class="text-white mr-2">تفعيل التقارير التلقائية</span>
+                </label>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <select id="reportFrequency" 
+                        class="p-2 rounded-lg border border-gray-600 bg-gray-700 text-white">
+                    <option value="daily">يومياً</option>
+                    <option value="weekly">أسبوعياً</option>
+                    <option value="monthly">شهرياً</option>
+                </select>
+                <select id="reportTime" 
+                        class="p-2 rounded-lg border border-gray-600 bg-gray-700 text-white">
+                    <option value="9">09:00 صباحاً</option>
+                    <option value="12">12:00 ظهراً</option>
+                    <option value="15">03:00 عصراً</option>
+                    <option value="18">06:00 مساءً</option>
+                    <option value="24">12:00 مساءً</option>
+                </select>
+            </div>
+            <button id="saveAutoReportBtn" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg mt-4 w-full transition-colors">
+                💾 حفظ إعدادات التقارير التلقائية
+            </button>
+            <div id="autoReportMessage" class="mt-2 p-2 rounded-lg text-center hidden"></div>
+        </div>
+
+        <!-- إعدادات الأعمدة -->
+        <div class="mt-8 p-4 bg-gray-800 rounded-lg">
+            <h3 class="text-xl font-semibold mb-4 text-white">أعمدة تقرير الطلبات المتأخرة</h3>
+            <p class="text-gray-400 mb-4">حدد الأعمدة التي تريد عرضها في تقرير الطلبات المتأخرة</p>
+            
+            <div class="checkbox-group">
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_orderNumber" class="form-checkbox" checked />
+                    <span>رقم الطلب</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_status" class="form-checkbox" checked />
+                    <span>الحالة</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_orderDate" class="form-checkbox" checked />
+                    <span>تاريخ الطلب</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_lastUpdate" class="form-checkbox" checked />
+                    <span>آخر تحديث</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_delayDays" class="form-checkbox" checked />
+                    <span>أيام التأخير</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_sinceLastUpdate" class="form-checkbox" checked />
+                    <span>منذ آخر تحديث</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_policyNumber" class="form-checkbox" checked />
+                    <span>رقم البوليصة</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_city" class="form-checkbox" checked />
+                    <span>المدينة</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_shippingCompany" class="form-checkbox" checked />
+                    <span>شركة الشحن</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_country" class="form-checkbox" checked />
+                    <span>الدولة</span>
+                </label>
+                <label class="flex items-center space-x-2 space-x-reverse text-white">
+                    <input type="checkbox" id="col_notes" class="form-checkbox" checked />
+                    <span>الملاحظات</span>
+                </label>
+            </div>
+        </div>
+
+        <button id="saveColumnsBtn" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg mt-4 w-full transition-colors">
+            💾 حفظ إعدادات الأعمدة
+        </button>
+        <div id="columnsMessage" class="mt-2 p-2 rounded-lg text-center hidden"></div>
+
+
+        <div id="message" class="mt-4 p-4 rounded-lg hidden"></div>
+    </div>
+
+</body>
+</html>
